@@ -8,7 +8,7 @@ Try it at https://mldsapasskeys.d13.co.
 
 ## What you need
 
-A passkey provider that can sign with ML-DSA. Most can't yet.
+A passkey provider that can sign with ML-DSA. Most can't yet, so the page also offers a key that needs no provider, described below.
 
 - **Chrome's virtual authenticator** works, and is what the tests use (Chrome 157). In DevTools, choose More tools, then WebAuthn. Enable the virtual authenticator environment and add an authenticator that uses ctap2 and supports resident keys and user verification. Its passkeys disappear when you close DevTools.
 - **1Password 8.12.44 or later** works only if 1Password has turned on ML-DSA for your account, with a feature flag called `core-dataSec-webauthnNewAlgorithms`. While it's off, saving the passkey fails with "1Password encountered a problem" (error 38, unsupported algorithm). It also can't create these passkeys on iOS or through macOS autofill. So far this has only been checked by running the passkey code from its Firefox extension 8.12.50.20 on its own: with the flag on, FNet's simulate accepted its signatures for both key sizes.
@@ -23,7 +23,7 @@ A passkey also only works on the site it was made for. An account made on `local
 
 ## Run it
 
-You need Node 22, pnpm and, for the tests, Google Chrome.
+You need Node 22.19 or later, pnpm and, for the tests, Google Chrome. If Chrome isn't at `/usr/bin/google-chrome`, set `CHROME_PATH`.
 
 ```sh
 pnpm install
@@ -32,7 +32,7 @@ pnpm test        # needs a connection to FNet
 pnpm typecheck
 ```
 
-Most tests only simulate transactions. The ones that send real ones need an FNet account with at least 2 ALGO from the [dispenser](https://fnet-dispenser.algorand.tech/). Put its mnemonic in `.env`, which git ignores:
+Most tests send no real transactions. The few that do need an FNet account with at least 1 ALGO from the [dispenser](https://fnet-dispenser.algorand.tech/), and are skipped without one. They return what they don't spend, so a run costs about 0.02 ALGO. Put the account's mnemonic in `.env`, which git ignores:
 
 ```sh
 FNET_MNEMONIC="word word word ..."
@@ -40,7 +40,7 @@ FNET_MNEMONIC="word word word ..."
 
 Then `pnpm test` includes the payment tests, and `pnpm smoke` sends a payment in a group and one alone for each key size.
 
-Pushing to `main` deploys the page to mldsapasskeys.d13.co, through Cloudflare Workers Builds. The passkeys only work on that address, so other branches get no preview site.
+Pushing to `main` deploys the page to mldsapasskeys.d13.co, through Cloudflare Workers Builds. That only builds the page, so run the tests before you push. Leave preview builds for other branches off: passkeys made on a preview address wouldn't work on the real one.
 
 ## Use it in code
 
@@ -68,11 +68,11 @@ await algod.sendRawTransaction(signed.get(0)!).do()
 
 In a group, pass the complete group as `txns` and the passkey's transactions as `indexes`. One passkey prompt approves the whole group, so `signWithPasskey` refuses a partial or reordered one. Show the user every transaction in it first.
 
-Keep `logicSig.logic` along with the account, as `serializeAccount` in `src/account.ts` does. A later version of the source or the assembler could give the same key a different address.
+Keep `logicSig.logic` along with the account: `serializeAccount({ ...account, program: logicSig.logic })` in `src/account.ts` turns both into an account file. A later version of the source or the assembler could give the same key a different address.
 
 ## Fees
 
-FNet charges for large programs and arguments, so these transactions cost more than the minimum fee. With a minimum fee of 1,000 microALGO, the group must pay about this much in total. Program lengths differ slightly between keys, so use `requiredFee` for the exact amount.
+FNet charges for large programs and arguments, so these transactions cost more than the minimum fee. With a minimum fee of 1,000 microALGO, the group must pay about this much in total. Program lengths differ slightly between keys, so use `requiredFee`. It leaves room for up to 512 bytes of client data after the challenge, because that length is only known once the passkey has signed.
 
 | Transactions | ML-DSA-44 | ML-DSA-65 |
 | --- | --- | --- |
@@ -87,9 +87,10 @@ This is derived from the `Secp256r1Passkey` LogicSig and its SDK in [akita-proto
 - It verifies ML-DSA-44 or ML-DSA-65 instead of ECDSA on P-256.
 - The program itself contains the start of the client data and checks what follows the challenge. The passkey must therefore have signed a `webauthn.get` request whose challenge is exactly the one checked. In the original, the caller supplies those parts.
 - It is written in TEAL, because Puya has no `mldsa_verify` yet.
-- The fee calculation follows FNet's size-based fees.
+- The signing code adds a fee calculation for FNet's size-based fees.
+- The signing code refuses a group that is incomplete or out of order.
 
-The program places no limit on fees, rekeying or closing the account, which is what lets the page close an account out. The passkey's approval covers the whole transaction or group, so whatever asks for that approval has to be trusted, including the page you use.
+The program places no limit on fees, rekeying or closing the account. The passkey's approval covers the whole transaction or group, so whatever asks for that approval has to be trusted, including the page you use.
 
 The program is assembled by the algod node you connect to, and nothing here checks the result. Use a node you trust.
 
