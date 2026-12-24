@@ -6,7 +6,10 @@
   "license": "SEE LICENSE IN LICENSE",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "smoke": "tsx --env-file-if-exists=.env scripts/fnet-smoke.ts",
+    "demo": "vite",
+    "build": "vite build"
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",
