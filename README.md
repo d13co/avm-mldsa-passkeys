@@ -15,7 +15,7 @@ A passkey provider that can sign with ML-DSA. Most can't yet.
 
 ## Keep the account file
 
-The account's address is made from the passkey's public key. A passkey only reveals that key once, when it is created, and an ML-DSA signature doesn't reveal it either. The page therefore keeps the public key in the browser and downloads it as an account file. If you lose both, you lose the account, even though you still have the passkey. The file holds nothing secret.
+The account's address is made from a small program that contains the passkey's public key. A passkey only reveals that key once, when it is created, and an ML-DSA signature doesn't reveal it either. The page therefore keeps the key and the program in the browser and downloads them as an account file. If you lose both, you lose the account, even though you still have the passkey. The file holds nothing secret.
 
 A passkey also only works on the site it was made for. An account made on `localhost` can't be used on `mldsapasskeys.d13.co`, or the other way round.
 
@@ -62,7 +62,9 @@ const signed = await signWithPasskey({
 await algod.sendRawTransaction(signed.get(0)!).do()
 ```
 
-In a group, pass the complete group as `txns` and the passkey's transactions as `indexes`. One passkey prompt approves the whole group.
+In a group, pass the complete group as `txns` and the passkey's transactions as `indexes`. One passkey prompt approves the whole group, so `signWithPasskey` refuses a partial or reordered one. Show the user every transaction in it first.
+
+Keep `logicSig.logic` along with the account, as `serializeAccount` in `src/account.ts` does. A later version of the source or the assembler could give the same key a different address.
 
 ## Fees
 

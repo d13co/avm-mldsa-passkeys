@@ -15,6 +15,11 @@ describe.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65' }])('$set
     expect(parseAccount(serializeAccount(original))).toEqual(original)
   })
 
+  test('an account file keeps the program', () => {
+    const original = { ...account(set), program: Uint8Array.of(14, 1, 2, 3) }
+    expect(parseAccount(serializeAccount(original))).toEqual(original)
+  })
+
   test('parseAccount rejects a wrong key length', () => {
     const broken = { ...account(set), publicKey: new Uint8Array(100) }
     expect(() => parseAccount(serializeAccount(broken))).toThrow(/not an account file/)

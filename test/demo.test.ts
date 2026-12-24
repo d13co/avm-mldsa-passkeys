@@ -117,6 +117,20 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     await vi.waitFor(async () => expect(await text(page, '#message')).toMatch(/holds 0 ALGO/), waitOptions)
   })
 
+  test('a saved account opens without assembling its program again', { timeout: 40_000 }, async () => {
+    const { page, folder } = await openPage()
+    const { address, file } = await createAccount(page, folder, set)
+    // A different assembler or template could give the same key another address.
+    await page.setRequestInterception(true)
+    page.on('request', (request) => (request.url().includes('/teal/compile') ? request.abort() : request.continue()))
+    await page.reload()
+    expect(await shownAddress(page)).toBe(address)
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await loadFile(page, file)
+    expect(await shownAddress(page)).toBe(address)
+  })
+
   test('an FNet outage does not lose a new account', { timeout: 40_000 }, async () => {
     const { page, folder } = await openPage()
     let outage = true
@@ -154,6 +168,23 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     expect(sent.txn.txn.payment!.receiver.toString()).toBe(DISPENSER)
     expect(sent.txn.txn.payment!.amount).toBe(100_000n)
   })
+})
+
+test.concurrent('plain HTTP moves to HTTPS', { timeout: 40_000 }, async () => {
+  const browser = await launchBrowser()
+  browsers.push(browser)
+  const page = await browser.newPage()
+  await page.setRequestInterception(true)
+  // Stands in for the deployed site: HTTP serves the page, HTTPS only records the visit.
+  page.on('request', async (request) => {
+    const { protocol, pathname, search } = new URL(request.url())
+    if (protocol === 'https:') return request.respond({ body: 'secure' })
+    const response = await fetch(new URL(pathname + search, url))
+    const headers = { 'content-type': response.headers.get('content-type') ?? '' }
+    await request.respond({ status: response.status, headers, body: Buffer.from(await response.arrayBuffer()) })
+  })
+  await page.goto('http://passkeys.example/')
+  await vi.waitFor(() => expect(page.url()).toBe('https://passkeys.example/'), waitOptions)
 })
 
 test.concurrent('refuses an account file from another site', { timeout: 40_000 }, async () => {

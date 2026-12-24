@@ -32,7 +32,8 @@ export function extractPublicKey(set: MldsaSet, authenticatorData: Uint8Array): 
 /** Creates a passkey for this site. Must run on a page whose hostname matches `rpId`. */
 export async function createPasskey(set: MldsaSet, rpId: string, userName: string): Promise<PasskeyAccount> {
   if (!navigator.credentials) throw new Error('This browser does not support passkeys')
-  const credential = await explainErrors(set, () =>
+  const refused = `No passkey was created. The request was cancelled, or this device can't make ${displayName(set)} passkeys.`
+  const credential = await explainErrors(set, refused, () =>
     navigator.credentials.create({
       publicKey: {
         rp: { id: rpId, name: rpId },
@@ -51,7 +52,7 @@ export async function createPasskey(set: MldsaSet, rpId: string, userName: strin
 
 /** Asks the account's passkey to sign `challenge`. */
 export async function getAssertion(account: PasskeyAccount, challenge: Uint8Array): Promise<PasskeyAssertion> {
-  const credential = await explainErrors(account.set, () =>
+  const credential = await explainErrors(account.set, 'Passkey request was cancelled or timed out', () =>
     navigator.credentials.get({
       publicKey: {
         challenge: challenge as BufferSource,
@@ -69,7 +70,12 @@ export async function getAssertion(account: PasskeyAccount, challenge: Uint8Arra
   }
 }
 
-async function explainErrors(set: MldsaSet, request: () => Promise<Credential | null>): Promise<PublicKeyCredential> {
+/** `refused` explains NotAllowedError, which browsers use for several causes without saying which. */
+async function explainErrors(
+  set: MldsaSet,
+  refused: string,
+  request: () => Promise<Credential | null>,
+): Promise<PublicKeyCredential> {
   try {
     return (await request()) as PublicKeyCredential
   } catch (error) {
@@ -78,7 +84,7 @@ async function explainErrors(set: MldsaSet, request: () => Promise<Credential | 
       throw new Error(`This authenticator does not support ${displayName(set)} passkeys`, { cause: error })
     }
     if (name === 'NotAllowedError') {
-      throw new Error('Passkey request was cancelled or timed out', { cause: error })
+      throw new Error(refused, { cause: error })
     }
     throw error
   }

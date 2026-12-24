@@ -80,6 +80,33 @@ describe.concurrent.each<{ set: MldsaSet; alone: bigint; groupOf2: bigint; group
     expect(getAssertion).not.toHaveBeenCalled()
   })
 
+  test.each<{ name: string; pick: (txns: algosdk.Transaction[]) => algosdk.Transaction[] }>([
+    { name: 'part of a group', pick: ([first, second]) => [first!, second!] },
+    { name: 'one member of a group', pick: ([, second]) => [second!] },
+    { name: 'a reordered group', pick: ([first, second, third]) => [second!, first!, third!] },
+  ])('refuses $name before prompting', async ({ pick }) => {
+    const { passkey, logicSig, address } = await account(set)
+    // The hidden third payment is what signing only the first two would also approve.
+    const txns = [
+      await payment(address, address, 0, 9_000),
+      await payment(address, address, 1, 9_000),
+      await payment(address, FUNDED, 500_000, 9_000),
+    ]
+    algosdk.assignGroupID(txns)
+    const getAssertion = vi.fn(async (challenge: Uint8Array) => passkey.assert(challenge))
+    const signing = signWithPasskey({ set, logicSig, txns: pick(txns), indexes: [0], minFee, getAssertion })
+    await expect(signing).rejects.toThrow(/complete group/)
+    expect(getAssertion).not.toHaveBeenCalled()
+  })
+
+  test.each([[[]], [[1]], [[-1]]])('refuses indexes %j before prompting', async (indexes) => {
+    const { passkey, logicSig, address } = await account(set)
+    const getAssertion = vi.fn(async (challenge: Uint8Array) => passkey.assert(challenge))
+    const txns = [await payment(address, address, 0, 9_000)]
+    await expect(signWithPasskey({ set, logicSig, txns, indexes, minFee, getAssertion })).rejects.toThrow(/indexes/)
+    expect(getAssertion).not.toHaveBeenCalled()
+  })
+
   test('refuses client data over the allowance', async () => {
     const { passkey, logicSig, address } = await account(set)
     const txns = [await payment(address, address, 0, 5_000)]

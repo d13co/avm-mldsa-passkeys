@@ -1,8 +1,11 @@
 import algosdk from 'algosdk'
-import { parseAccount, serializeAccount } from '../src/account.ts'
+import { parseAccount, type SavedAccount, serializeAccount } from '../src/account.ts'
 import { compilePasskeyLogicSig, MLDSA, type MldsaSet } from '../src/program.ts'
 import { requiredFee, signWithPasskey } from '../src/signing.ts'
-import { createPasskey, displayName, getAssertion, type PasskeyAccount } from '../src/webauthn.ts'
+import { createPasskey, displayName, getAssertion } from '../src/webauthn.ts'
+
+// Browsers only offer passkeys on secure pages.
+if (!isSecureContext) location.protocol = 'https:'
 
 const algod = new algosdk.Algodv2('', 'https://fnet-api.d13.co', '')
 const STORAGE_KEY = 'mldsa-passkey-account'
@@ -16,7 +19,7 @@ const message = find('#message')
 const help = find<HTMLDetailsElement>('#help')
 const canvas = find<HTMLCanvasElement>('#key')
 
-let current: { account: PasskeyAccount; logicSig: algosdk.LogicSig; address: string } | undefined
+let current: { account: SavedAccount; logicSig: algosdk.LogicSig; address: string } | undefined
 
 const inAlgo = (microalgos: bigint) => `${algosdk.microalgosToAlgos(Number(microalgos))} ALGO`
 const chosenSet = () => find<HTMLInputElement>('input[name=set]:checked').value as MldsaSet
@@ -73,24 +76,28 @@ async function refreshBalance() {
   find('#balance').textContent = inAlgo(amount)
 }
 
-async function open(account: PasskeyAccount) {
+async function open(account: SavedAccount) {
   if (account.rpId !== location.hostname) {
     throw new Error(`This account belongs to ${account.rpId}. Its passkey can only sign there.`)
   }
   // Saved first: the public key can't be recovered if the node doesn't answer.
   localStorage.setItem(STORAGE_KEY, serializeAccount(account))
   find('#start').hidden = true
-  const logicSig = await compilePasskeyLogicSig(algod, account).catch((cause) => {
-    throw new Error('Could not reach FNet. Your account is saved in this browser. Reload the page to try again.', { cause })
-  })
-  current = { account, logicSig, address: logicSig.address().toString() }
+  const logicSig = account.program ? new algosdk.LogicSig(account.program) : await assemble(account)
+  current = { account: { ...account, program: logicSig.logic }, logicSig, address: logicSig.address().toString() }
+  localStorage.setItem(STORAGE_KEY, serializeAccount(current.account))
   drawKey(account.set, account.publicKey)
   find('#address').textContent = current.address
   find('#account').hidden = false
   await refreshBalance()
 }
 
-function download(account: PasskeyAccount, address = 'new') {
+const assemble = (account: SavedAccount) =>
+  compilePasskeyLogicSig(algod, account).catch((cause) => {
+    throw new Error('Could not reach FNet. Your account is saved in this browser. Reload the page to try again.', { cause })
+  })
+
+function download(account: SavedAccount, address = 'new') {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([serializeAccount(account)], { type: 'application/json' }))
   link.download = `passkey-account-${address.slice(0, 8)}.json`
@@ -139,12 +146,12 @@ for (const radio of document.querySelectorAll('input[name=set]')) {
 const create = find<HTMLButtonElement>('#create')
 create.addEventListener('click', async () => {
   message.hidden = true
-  let account: PasskeyAccount | undefined
+  let account: SavedAccount | undefined
   const created = await run(create, async () => {
     account = await createPasskey(chosenSet(), location.hostname, `FNet test account, ${displayName(chosenSet())}`)
   })
   if (!created) help.open = true
-  else await run(create, () => open(account!).finally(() => download(account!, current?.address)))
+  else await run(create, () => open(account!).finally(() => download(current?.account ?? account!, current?.address)))
 })
 
 const load = find<HTMLInputElement>('#load')
