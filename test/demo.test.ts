@@ -6,9 +6,11 @@ import type { Browser, ElementHandle, Page } from 'puppeteer-core'
 import { createServer, type ViteDevServer } from 'vite'
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { parseAccount, serializeAccount } from '../src/account.ts'
+import { signWithBrowserKey } from '../src/browser-key.ts'
 import { compilePasskeyLogicSig, type MldsaSet } from '../src/program.ts'
+import { requiredFee, signWithPasskey } from '../src/signing.ts'
 import { addAuthenticator, launchBrowser } from './browser.ts'
-import { fund, getFunder } from './fnet.ts'
+import { fund, getFnetParams, getFunder, send } from './fnet.ts'
 import { algod } from './simulate.ts'
 import { createSoftwarePasskey } from './software-passkey.ts'
 
@@ -81,20 +83,73 @@ async function downloadedFile(folder: string): Promise<string> {
   }, waitOptions)
 }
 
-/** Funds the account, sends 0.1 ALGO from the page and checks the transaction on FNet. */
+/** The transaction ID linked from the open dialog, which must be on screen and close again. */
+async function sentTransaction(page: Page): Promise<string> {
+  const link = (await page.waitForSelector('#sent[open] a', { visible: true, timeout: 15_000 }))!
+  expect(await link.isIntersectingViewport()).toBe(true)
+  const [, txid] = (await link.evaluate((element) => element.href)).match(/^https:\/\/fnet\.algo\.surf\/transaction\/([A-Z2-7]{52})$/)!
+  await page.click('#sent button')
+  expect(await isVisible(page, '#sent')).toBe(false)
+  return txid!
+}
+
+/** Funds the account, sends 0.001 ALGO from the page and checks the transaction on FNet. */
 async function expectPayment(page: Page, address: string) {
-  await fund(funder!, address, 300_000)
+  await fund(funder!, address, 110_000)
   await page.click('#refresh')
-  await vi.waitFor(async () => expect(await text(page, '#balance')).toBe('0.3 ALGO'), waitOptions)
-  await page.type('#amount', '0.1')
+  await vi.waitFor(async () => expect(await text(page, '#balance')).toBe('0.11 ALGO'), waitOptions)
+  await page.type('#amount', '0.001')
   await page.click('#send button')
-  const link = await page.waitForSelector('#message a', { timeout: 30_000 })
-  const txid = (await link!.evaluate((element) => element.href)).split('/').pop()!
+  const confirmed = async () => expect(await text(page, '#sent-status')).toContain('FNet confirmed 0.001 ALGO to DISPENSE')
+  await vi.waitFor(confirmed, { ...waitOptions, timeout: 30_000 })
+  const txid = await sentTransaction(page)
   const sent = await algod.pendingTransactionInformation(txid).do()
   expect(sent.confirmedRound).toBeGreaterThan(0n)
   expect(sent.txn.txn.sender.toString()).toBe(address)
   expect(sent.txn.txn.payment!.receiver.toString()).toBe(DISPENSER)
-  expect(sent.txn.txn.payment!.amount).toBe(100_000n)
+  expect(sent.txn.txn.payment!.amount).toBe(1_000n)
+  await returnFunds(page)
+}
+
+/** Closes the page's account back to the funder, so that a test run costs little more than its fees. */
+async function returnFunds(page: Page) {
+  const account = parseAccount(await page.evaluate(() => localStorage.getItem('mldsa-passkey-account')!))
+  const { set } = account
+  const logicSig = new algosdk.LogicSig(account.program!)
+  const params = await getFnetParams()
+  const { minFee } = params
+  const fee = requiredFee({ groupSize: 1, signers: [{ set, programLength: logicSig.logic.length }], minFee })
+  const close = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
+    sender: logicSig.address(),
+    receiver: funder!.addr,
+    amount: 0,
+    closeRemainderTo: funder!.addr,
+    suggestedParams: { ...params, flatFee: true, fee },
+  })
+  const signed = await signWithPasskey({
+    set, logicSig, txns: [close], indexes: [0], minFee,
+    getAssertion: async (challenge) =>
+      'seed' in account ? signWithBrowserKey(account, challenge) : assertInPage(page, account.credentialId, challenge),
+  })
+  await send([signed.get(0)!])
+}
+
+async function assertInPage(page: Page, credentialId: Uint8Array, challenge: Uint8Array) {
+  const [authenticatorData, clientDataJSON, signature] = await page.evaluate(async (id, bytes) => {
+    const publicKey: PublicKeyCredentialRequestOptions = {
+      challenge: Uint8Array.from(bytes),
+      allowCredentials: [{ type: 'public-key', id: Uint8Array.from(id) }],
+      userVerification: 'required',
+    }
+    const { response } = (await navigator.credentials.get({ publicKey })) as PublicKeyCredential
+    const assertion = response as AuthenticatorAssertionResponse
+    return [assertion.authenticatorData, assertion.clientDataJSON, assertion.signature].map((part) => [...new Uint8Array(part)])
+  }, [...credentialId], [...challenge])
+  return {
+    authenticatorData: Uint8Array.from(authenticatorData!),
+    clientDataJSON: Uint8Array.from(clientDataJSON!),
+    signature: Uint8Array.from(signature!),
+  }
 }
 
 async function loadFile(page: Page, file: string) {
@@ -136,7 +191,7 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     expect(await page.$eval('#receiver', (element) => (element as HTMLInputElement).value)).toBe(DISPENSER)
     await page.type('#amount', '0.1')
     await page.click('#send button')
-    await vi.waitFor(async () => expect(await text(page, '#message')).toMatch(/holds 0 ALGO/), waitOptions)
+    await vi.waitFor(async () => expect(await text(page, '#send #message')).toMatch(/holds 0 ALGO/), waitOptions)
   })
 
   test('a saved account opens without assembling its program again', { timeout: 40_000 }, async () => {
@@ -214,6 +269,38 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     expect(await text(page, '#send button')).toBe('Send with passkey')
     await expectPayment(page, address)
   })
+})
+
+test.concurrent('an unconfirmed payment brings its link back after the dialog is closed', { timeout: 40_000 }, async () => {
+  const { page } = await openPage()
+  await page.click('#create-browser-key')
+  await shownAddress(page)
+  const txid = 'A'.repeat(52)
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }
+  let isSent = false
+  let fail = () => {}
+  const outage = new Promise<void>((resolve) => (fail = resolve))
+  await page.setRequestInterception(true)
+  // Pretends the account has funds and accepts the payment, then leaves the page waiting until fail().
+  page.on('request', async (request) => {
+    const { pathname } = new URL(request.url())
+    if (request.method() === 'OPTIONS') return request.respond({ headers })
+    if (isSent) return outage.then(() => request.abort())
+    if (pathname === '/v2/transactions') {
+      isSent = true
+      return request.respond({ headers, contentType: 'application/json', body: JSON.stringify({ txId: txid }) })
+    }
+    if (!pathname.startsWith('/v2/accounts/')) return request.continue()
+    const account = await (await fetch(request.url())).json() as object
+    await request.respond({ headers, contentType: 'application/json', body: JSON.stringify({ ...account, amount: 1_000_000 }) })
+  })
+  await page.type('#amount', '0.1')
+  await page.click('#send button')
+  expect(await sentTransaction(page)).toBe(txid)
+  expect(await text(page, '#sent-status')).toContain('Waiting for FNet to confirm 0.1 ALGO')
+  fail()
+  await vi.waitFor(async () => expect(await text(page, '#sent-status')).toContain('Check the transaction before you send again'), waitOptions)
+  expect(await sentTransaction(page)).toBe(txid)
 })
 
 test.concurrent('plain HTTP moves to HTTPS', { timeout: 40_000 }, async () => {

@@ -19,14 +19,15 @@ const find = <T extends HTMLElement>(selector: string) => document.querySelector
 const message = find('#message')
 const help = find<HTMLDetailsElement>('#help')
 const canvas = find<HTMLCanvasElement>('#key')
+const sent = find<HTMLDialogElement>('#sent')
 
 let current: { account: SavedAccount; logicSig: algosdk.LogicSig; address: string } | undefined
 
 const inAlgo = (microalgos: bigint) => `${algosdk.microalgosToAlgos(Number(microalgos))} ALGO`
 const chosenSet = () => find<HTMLInputElement>('input[name=set]:checked').value as MldsaSet
 
-function show(content: string | Node[], isError = false) {
-  message.replaceChildren(...(typeof content === 'string' ? [content] : content))
+function show(content: string, isError = false) {
+  message.textContent = content
   message.classList.toggle('error', isError)
   message.hidden = false
 }
@@ -136,13 +137,20 @@ async function sendPayment(receiver: string, amount: bigint) {
   })
   show('Sending the payment.')
   const { txid } = await algod.sendRawTransaction(signed.get(0)!).do()
-  await algosdk.waitForConfirmation(algod, txid, 10)
-  const link = document.createElement('a')
-  link.href = `https://lora.algokit.io/fnet/transaction/${txid}`
-  link.target = '_blank'
-  link.rel = 'noopener'
-  link.textContent = 'See the transaction'
-  show([new Text(`Sent ${inAlgo(amount)}. `), link])
+  message.hidden = true
+  const payment = `${inAlgo(amount)} to ${receiver.slice(0, 8)}…${receiver.slice(-4)}`
+  const status = find('#sent-status')
+  status.textContent = `Waiting for FNet to confirm ${payment}.`
+  find<HTMLAnchorElement>('#sent-link').href = `https://fnet.algo.surf/transaction/${txid}`
+  sent.showModal()
+  try {
+    await algosdk.waitForConfirmation(algod, txid, 10)
+  } catch {
+    status.textContent = `FNet hasn't confirmed ${payment} yet. Check the transaction before you send again.`
+    if (!sent.open) sent.showModal()
+    return
+  }
+  status.textContent = `FNet confirmed ${payment}.`
   await refreshBalance()
 }
 
@@ -177,7 +185,10 @@ load.addEventListener('change', () => run(undefined, async () => {
 }))
 
 const refresh = find<HTMLButtonElement>('#refresh')
-refresh.addEventListener('click', () => run(refresh, refreshBalance))
+refresh.addEventListener('click', () => {
+  refresh.parentElement!.after(message)
+  void run(refresh, refreshBalance)
+})
 
 find('#save').addEventListener('click', () => download(current!.account, current!.address))
 
@@ -192,8 +203,12 @@ form.addEventListener('submit', (event) => {
   event.preventDefault()
   const receiver = find<HTMLInputElement>('#receiver').value.trim()
   const amount = BigInt(algosdk.algosToMicroalgos(find<HTMLInputElement>('#amount').valueAsNumber))
+  // Next to the button, which is far from where the message starts out.
+  form.append(message)
   void run(form.querySelector('button')!, () => sendPayment(receiver, amount))
 })
+
+sent.querySelector('button')!.addEventListener('click', () => sent.close())
 
 drawKey(chosenSet())
 const saved = localStorage.getItem(STORAGE_KEY)

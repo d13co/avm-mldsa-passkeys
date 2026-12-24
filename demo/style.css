@@ -63,4 +63,8 @@ form input { width: 100%; padding: 0.625rem 0.75rem; margin-bottom: 0.75rem; bor
 #amount { max-width: 14rem; }
 a { color: var(--key); }
 
+dialog { width: min(28rem, calc(100vw - 2.5rem)); padding: 1.5rem; border: 0; border-radius: 0.5rem; background: var(--surface); color: inherit; overflow-wrap: anywhere; }
+dialog::backdrop { background: rgb(23 32 58 / 0.55); }
+dialog h2 { margin-top: 0; }
+
 @media (prefers-reduced-motion: reduce) { #key.made { animation: none; } }
