@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { parseAccount, serializeAccount } from '../src/account.ts'
+import { createBrowserKey } from '../src/browser-key.ts'
 import type { MldsaSet } from '../src/program.ts'
 import type { PasskeyAccount } from '../src/webauthn.ts'
 import { createSoftwarePasskey } from './software-passkey.ts'
@@ -18,6 +19,16 @@ describe.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65' }])('$set
   test('an account file keeps the program', () => {
     const original = { ...account(set), program: Uint8Array.of(14, 1, 2, 3) }
     expect(parseAccount(serializeAccount(original))).toEqual(original)
+  })
+
+  test('a browser key account round-trips with its key', () => {
+    const original = createBrowserKey(set, 'localhost')
+    expect(parseAccount(serializeAccount(original))).toEqual(original)
+  })
+
+  test('parseAccount rejects a wrong seed length', () => {
+    const broken = { ...createBrowserKey(set, 'localhost'), seed: new Uint8Array(31) }
+    expect(() => parseAccount(serializeAccount(broken))).toThrow(/not an account file/)
   })
 
   test('parseAccount rejects a wrong key length', () => {

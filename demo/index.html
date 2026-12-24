@@ -33,9 +33,12 @@
           <label><input type="radio" name="set" value="MLDSA65" /> ML-DSA-65, stronger, a 1,952-byte key</label>
         </fieldset>
 
-        <p>Most phones, laptops and security keys can't make ML-DSA passkeys yet.</p>
+        <p>
+          Most phones, laptops and security keys can't make ML-DSA passkeys yet. To try the account without one, create a
+          browser key instead: this page makes the ML-DSA key itself and keeps it in this browser.
+        </p>
         <details id="help">
-          <summary>What works</summary>
+          <summary>Which passkeys work</summary>
           <ul>
             <li>
               <strong>Chrome's virtual authenticator.</strong> We tested this with Chrome 157. Open DevTools, choose
@@ -43,14 +46,16 @@
               ctap2 and supports resident keys and user verification. Its passkeys disappear when you close DevTools.
             </li>
             <li>
-              <strong>1Password 8.12.44 or later.</strong> 1Password says it supports ML-DSA passkeys, except when
-              creating them on iOS or through macOS autofill. We haven't tested it here.
+              <strong>1Password 8.12.44 or later, if ML-DSA is turned on for your account.</strong> 1Password controls
+              that, not you. While it's off, saving the passkey fails with "1Password encountered a problem". 1Password
+              also can't create these passkeys on iOS or through macOS autofill.
             </li>
           </ul>
         </details>
 
         <div class="actions">
           <button id="create" type="button">Create passkey</button>
+          <button id="create-browser-key" type="button" class="quiet">Create browser key</button>
           <label class="file">Load account file<input id="load" type="file" accept=".json,application/json" /></label>
         </div>
       </section>
@@ -63,10 +68,15 @@
           <button id="refresh" type="button" class="quiet">Refresh</button>
         </p>
         <p>
-          <a href="https://fnet-dispenser.algorand.tech/" target="_blank" rel="noopener">Get FNet ALGO from the dispenser</a>
-          for this address.
+          <a id="dispenser" href="https://fnet-dispenser.algorand.tech/" target="_blank" rel="noopener">Get FNet ALGO from the dispenser</a>,
+          then refresh the balance.
         </p>
-        <p>
+        <p id="browser-key-note" hidden>
+          The key to this account is stored in this browser without protection, and payments go out without asking you
+          to approve them. Clearing the browser's data deletes the key. The account file contains it too, so anyone with
+          that file can spend from this account.
+        </p>
+        <p id="passkey-note">
           Keep the account file that was downloaded. Your passkey can't rebuild this address by itself, so without the
           file you lose the account when this browser's data is cleared.
         </p>

@@ -14,11 +14,11 @@
   },
   "dependencies": {
     "@noble/hashes": "^2.5.1",
+    "@noble/post-quantum": "0.8.1",
     "algosdk": "3.9.0"
   },
   "devDependencies": {
     "@noble/curves": "^2.5.2",
-    "@noble/post-quantum": "0.8.1",
     "@types/node": "^26.6.12",
     "puppeteer-core": "^26.3.0",
     "tsx": "^4.23.16",

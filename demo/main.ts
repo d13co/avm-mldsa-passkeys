@@ -1,5 +1,6 @@
 import algosdk from 'algosdk'
 import { parseAccount, type SavedAccount, serializeAccount } from '../src/account.ts'
+import { createBrowserKey, signWithBrowserKey } from '../src/browser-key.ts'
 import { compilePasskeyLogicSig, MLDSA, type MldsaSet } from '../src/program.ts'
 import { requiredFee, signWithPasskey } from '../src/signing.ts'
 import { createPasskey, displayName, getAssertion } from '../src/webauthn.ts'
@@ -78,7 +79,7 @@ async function refreshBalance() {
 
 async function open(account: SavedAccount) {
   if (account.rpId !== location.hostname) {
-    throw new Error(`This account belongs to ${account.rpId}. Its passkey can only sign there.`)
+    throw new Error(`This account belongs to ${account.rpId}. It can only be used there.`)
   }
   // Saved first: the public key can't be recovered if the node doesn't answer.
   localStorage.setItem(STORAGE_KEY, serializeAccount(account))
@@ -88,6 +89,11 @@ async function open(account: SavedAccount) {
   localStorage.setItem(STORAGE_KEY, serializeAccount(current.account))
   drawKey(account.set, account.publicKey)
   find('#address').textContent = current.address
+  find<HTMLAnchorElement>('#dispenser').search = `?account=${current.address}`
+  const hasBrowserKey = 'seed' in account
+  find('#passkey-note').hidden = hasBrowserKey
+  find('#browser-key-note').hidden = !hasBrowserKey
+  find('#send button').textContent = hasBrowserKey ? 'Send with browser key' : 'Send with passkey'
   find('#account').hidden = false
   await refreshBalance()
 }
@@ -100,7 +106,7 @@ const assemble = (account: SavedAccount) =>
 function download(account: SavedAccount, address = 'new') {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([serializeAccount(account)], { type: 'application/json' }))
-  link.download = `passkey-account-${address.slice(0, 8)}.json`
+  link.download = `mldsa-account-${address.slice(0, 8)}.json`
   link.click()
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
@@ -122,10 +128,11 @@ async function sendPayment(receiver: string, amount: bigint) {
     amount,
     suggestedParams: { ...params, flatFee: true, fee },
   })
-  show('Approve the payment with your passkey.')
+  if (!('seed' in account)) show('Approve the payment with your passkey.')
   const signed = await signWithPasskey({
     set: account.set, logicSig, txns: [txn], indexes: [0], minFee,
-    getAssertion: (challenge) => getAssertion(account, challenge),
+    getAssertion: async (challenge) =>
+      'seed' in account ? signWithBrowserKey(account, challenge) : getAssertion(account, challenge),
   })
   show('Sending the payment.')
   const { txid } = await algod.sendRawTransaction(signed.get(0)!).do()
@@ -152,6 +159,12 @@ create.addEventListener('click', async () => {
   })
   if (!created) help.open = true
   else await run(create, () => open(account!).finally(() => download(current?.account ?? account!, current?.address)))
+})
+
+const createKey = find<HTMLButtonElement>('#create-browser-key')
+createKey.addEventListener('click', () => {
+  message.hidden = true
+  void run(createKey, () => open(createBrowserKey(chosenSet(), location.hostname)))
 })
 
 const load = find<HTMLInputElement>('#load')

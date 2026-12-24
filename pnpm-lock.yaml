@@ -11,6 +11,9 @@ importers:
       '@noble/hashes':
         specifier: ^2.5.1
         version: 2.5.1
+      '@noble/post-quantum':
+        specifier: 0.8.1
+        version: 0.8.1
       algosdk:
         specifier: 3.9.0
         version: 3.9.0
@@ -18,9 +21,6 @@ importers:
       '@noble/curves':
         specifier: ^2.5.2
         version: 2.5.2
-      '@noble/post-quantum':
-        specifier: 0.8.1
-        version: 0.8.1
       '@types/node':
         specifier: ^26.6.12
         version: 26.6.12

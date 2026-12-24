@@ -11,11 +11,13 @@ Try it at https://mldsapasskeys.d13.co.
 A passkey provider that can sign with ML-DSA. Most can't yet.
 
 - **Chrome's virtual authenticator** works, and is what the tests use (Chrome 157). In DevTools, choose More tools, then WebAuthn. Enable the virtual authenticator environment and add an authenticator that uses ctap2 and supports resident keys and user verification. Its passkeys disappear when you close DevTools.
-- **1Password 8.12.44 or later** should work according to 1Password, except when creating passkeys on iOS or through macOS autofill. It has not been tested here.
+- **1Password 8.12.44 or later** works only if 1Password has turned on ML-DSA for your account, with a feature flag called `core-dataSec-webauthnNewAlgorithms`. While it's off, saving the passkey fails with "1Password encountered a problem" (error 38, unsupported algorithm). It also can't create these passkeys on iOS or through macOS autofill. So far this has only been checked by running the passkey code from its Firefox extension 8.12.50.20 on its own: with the flag on, FNet's simulate accepted its signatures for both key sizes.
+
+Without any of these, use a **browser key**. The page makes an ML-DSA key itself, keeps it in `localStorage`, and signs in the same form as a passkey. It is not a passkey: nothing protects the key, and nothing asks you before it signs. Use it only for testing.
 
 ## Keep the account file
 
-The account's address is made from a small program that contains the passkey's public key. A passkey only reveals that key once, when it is created, and an ML-DSA signature doesn't reveal it either. The page therefore keeps the key and the program in the browser and downloads them as an account file. If you lose both, you lose the account, even though you still have the passkey. The file holds nothing secret.
+The account's address is made from a small program that contains the passkey's public key. A passkey only reveals that key once, when it is created, and an ML-DSA signature doesn't reveal it either. The page therefore keeps the key and the program in the browser and downloads them as an account file. If you lose both, you lose the account, even though you still have the passkey. For a passkey account the file holds nothing secret. For a browser key account it holds the key itself, so anyone with the file can spend, and the page only downloads it when you ask.
 
 A passkey also only works on the site it was made for. An account made on `localhost` can't be used on `mldsapasskeys.d13.co`, or the other way round.
 

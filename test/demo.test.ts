@@ -69,12 +69,32 @@ async function createAccount(page: Page, folder: string, set: MldsaSet) {
   await page.click(`input[name=set][value=${set}]`)
   await page.click('#create')
   const address = await shownAddress(page)
-  const file = await vi.waitFor(async () => {
+  const file = await downloadedFile(folder)
+  return { address, file, account: parseAccount(await readFile(file, 'utf8')) }
+}
+
+async function downloadedFile(folder: string): Promise<string> {
+  return vi.waitFor(async () => {
     const name = (await readdir(folder)).find((entry) => entry.endsWith('.json'))
     expect(name).toBeDefined()
     return join(folder, name!)
   }, waitOptions)
-  return { address, file, account: parseAccount(await readFile(file, 'utf8')) }
+}
+
+/** Funds the account, sends 0.1 ALGO from the page and checks the transaction on FNet. */
+async function expectPayment(page: Page, address: string) {
+  await fund(funder!, address, 300_000)
+  await page.click('#refresh')
+  await vi.waitFor(async () => expect(await text(page, '#balance')).toBe('0.3 ALGO'), waitOptions)
+  await page.type('#amount', '0.1')
+  await page.click('#send button')
+  const link = await page.waitForSelector('#message a', { timeout: 30_000 })
+  const txid = (await link!.evaluate((element) => element.href)).split('/').pop()!
+  const sent = await algod.pendingTransactionInformation(txid).do()
+  expect(sent.confirmedRound).toBeGreaterThan(0n)
+  expect(sent.txn.txn.sender.toString()).toBe(address)
+  expect(sent.txn.txn.payment!.receiver.toString()).toBe(DISPENSER)
+  expect(sent.txn.txn.payment!.amount).toBe(100_000n)
 }
 
 async function loadFile(page: Page, file: string) {
@@ -89,6 +109,8 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     expect(account.set).toBe(set)
     expect(account.rpId).toBe(new URL(url!).hostname)
     expect((await compilePasskeyLogicSig(algod, account)).address().toString()).toBe(address)
+    const dispenser = await page.$eval('#dispenser', (element) => (element as HTMLAnchorElement).href)
+    expect(dispenser).toBe(`https://fnet-dispenser.algorand.tech/?account=${address}`)
     await vi.waitFor(async () => expect(await text(page, '#balance')).toBe('0 ALGO'), waitOptions)
     expect(errors).toEqual([])
   })
@@ -152,21 +174,45 @@ describe.concurrent.each<{ set: MldsaSet }>([{ set: 'MLDSA44' }, { set: 'MLDSA65
     expect((await compilePasskeyLogicSig(algod, account)).address().toString()).toBe(address)
   })
 
+  test('a browser key needs no authenticator and stays in this browser', { timeout: 40_000 }, async () => {
+    const { page, folder } = await openPage()
+    await page.evaluateOnNewDocument(() => {
+      const refuse = () => Promise.reject(new Error('prompted'))
+      navigator.credentials.create = refuse
+      navigator.credentials.get = refuse
+    })
+    await page.reload()
+    await page.click(`input[name=set][value=${set}]`)
+    await page.click('#create-browser-key')
+    const address = await shownAddress(page)
+    expect(await isVisible(page, '#browser-key-note')).toBe(true)
+    expect(await isVisible(page, '#passkey-note')).toBe(false)
+    expect(await text(page, '#send button')).toBe('Send with browser key')
+    // Its file holds the key itself, so it is only written when asked for.
+    expect(await readdir(folder)).toEqual([])
+    await page.reload()
+    expect(await shownAddress(page)).toBe(address)
+    await page.click('#save')
+    const file = await downloadedFile(folder)
+    await page.evaluate(() => localStorage.clear())
+    await page.reload()
+    await loadFile(page, file)
+    expect(await shownAddress(page)).toBe(address)
+  })
+
+  test.skipIf(!funder)('sends a payment with a browser key', { timeout: 60_000 }, async () => {
+    const { page } = await openPage()
+    await page.click(`input[name=set][value=${set}]`)
+    await page.click('#create-browser-key')
+    await expectPayment(page, await shownAddress(page))
+  })
+
   test.skipIf(!funder)('sends a payment', { timeout: 60_000 }, async () => {
     const { page, folder } = await openPage()
     const { address } = await createAccount(page, folder, set)
-    await fund(funder!, address, 300_000)
-    await page.click('#refresh')
-    await vi.waitFor(async () => expect(await text(page, '#balance')).toBe('0.3 ALGO'), waitOptions)
-    await page.type('#amount', '0.1')
-    await page.click('#send button')
-    const link = await page.waitForSelector('#message a', { timeout: 30_000 })
-    const txid = (await link!.evaluate((element) => element.href)).split('/').pop()!
-    const sent = await algod.pendingTransactionInformation(txid).do()
-    expect(sent.confirmedRound).toBeGreaterThan(0n)
-    expect(sent.txn.txn.sender.toString()).toBe(address)
-    expect(sent.txn.txn.payment!.receiver.toString()).toBe(DISPENSER)
-    expect(sent.txn.txn.payment!.amount).toBe(100_000n)
+    expect(await isVisible(page, '#browser-key-note')).toBe(false)
+    expect(await text(page, '#send button')).toBe('Send with passkey')
+    await expectPayment(page, address)
   })
 })
 
