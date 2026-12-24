@@ -8,7 +8,7 @@ import { createSoftwarePasskey } from '../test/software-passkey.ts'
 
 async function smoke(funder: algosdk.Account, set: MldsaSet) {
   const report = (step: string, txid: string) =>
-    console.log(`${set} ${step}: https://lora.algokit.io/fnet/transaction/${txid}`)
+    console.log(`${set} ${step}: https://fnet.algo.surf/transaction/${txid}`)
   const passkey = createSoftwarePasskey(set, 'localhost')
   const logicSig = await compilePasskeyLogicSig(algod, passkey)
   const address = logicSig.address().toString()

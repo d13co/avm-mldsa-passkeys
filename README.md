@@ -40,6 +40,8 @@ FNET_MNEMONIC="word word word ..."
 
 Then `pnpm test` includes the payment tests, and `pnpm smoke` sends a payment in a group and one alone for each key size.
 
+Pushing to `main` deploys the page to mldsapasskeys.d13.co, through Cloudflare Workers Builds. The passkeys only work on that address, so other branches get no preview site.
+
 ## Use it in code
 
 ```ts
