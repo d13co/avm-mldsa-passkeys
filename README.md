@@ -87,7 +87,7 @@ This is derived from the `Secp256r1Passkey` LogicSig and its SDK in [akita-proto
 - It is written in TEAL, because Puya has no `mldsa_verify` yet.
 - The fee calculation follows FNet's size-based fees.
 
-The program places no limit on fees, rekeying or closing the account. The passkey's approval covers the whole transaction or group, so whatever asks for that approval has to be trusted, including the page you use.
+The program places no limit on fees, rekeying or closing the account, which is what lets the page close an account out. The passkey's approval covers the whole transaction or group, so whatever asks for that approval has to be trusted, including the page you use.
 
 The program is assembled by the algod node you connect to, and nothing here checks the result. Use a node you trust.
 

@@ -32,8 +32,8 @@ function show(content: string, isError = false) {
   message.hidden = false
 }
 
-/** Runs what a button does, with the button disabled meanwhile and any error shown. */
-async function run(button: HTMLButtonElement | undefined, action: () => Promise<void>): Promise<boolean> {
+/** Runs what a button does, with the button or its fieldset disabled meanwhile and any error shown. */
+async function run(button: HTMLButtonElement | HTMLFieldSetElement | undefined, action: () => Promise<void>): Promise<boolean> {
   if (button) button.disabled = true
   try {
     await action()
@@ -112,21 +112,29 @@ function download(account: SavedAccount, address = 'new') {
   setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
 }
 
-async function sendPayment(receiver: string, amount: bigint) {
+/** Sends `requested`, or with 'everything' closes the account out to `receiver` once the user agrees. */
+async function sendPayment(receiver: string, requested: bigint | 'everything') {
   const { account, logicSig, address } = current!
   if (!algosdk.isValidAddress(receiver)) throw new Error('Enter a valid Algorand address to send to')
   const [params, balance] = await Promise.all([algod.getTransactionParams().do(), algod.accountInformation(address).do()])
   const { minFee } = params
   const fee = requiredFee({ groupSize: 1, signers: [{ set: account.set, programLength: logicSig.logic.length }], minFee })
-  if (balance.amount < amount + fee + balance.minBalance) {
+  const closesOut = requested === 'everything'
+  const amount = closesOut ? balance.amount - fee : requested
+  if (closesOut && amount < 0n) {
+    throw new Error(`The account holds ${inAlgo(balance.amount)}, which doesn't cover the fee of ${inAlgo(fee)}.`)
+  }
+  if (!closesOut && balance.amount < amount + fee + balance.minBalance) {
     throw new Error(
       `The account holds ${inAlgo(balance.amount)}. It needs the amount, a fee of ${inAlgo(fee)}, and ${inAlgo(balance.minBalance)} that must stay in it.`,
     )
   }
+  if (closesOut && !confirm(`Send the whole balance, ${inAlgo(amount)} after the fee, to ${receiver}?`)) return
   const txn = algosdk.makePaymentTxnWithSuggestedParamsFromObject({
     sender: address,
     receiver,
-    amount,
+    amount: closesOut ? 0 : amount,
+    closeRemainderTo: closesOut ? receiver : undefined,
     suggestedParams: { ...params, flatFee: true, fee },
   })
   if (!('seed' in account)) show('Approve the payment with your passkey.')
@@ -199,14 +207,17 @@ find('#forget').addEventListener('click', () => {
 })
 
 const form = find<HTMLFormElement>('#send')
+function send(requested: bigint | 'everything') {
+  // Next to the buttons, which are far from where the message starts out.
+  form.append(message)
+  message.hidden = true
+  void run(form.querySelector('fieldset')!, () => sendPayment(find<HTMLInputElement>('#receiver').value.trim(), requested))
+}
 form.addEventListener('submit', (event) => {
   event.preventDefault()
-  const receiver = find<HTMLInputElement>('#receiver').value.trim()
-  const amount = BigInt(algosdk.algosToMicroalgos(find<HTMLInputElement>('#amount').valueAsNumber))
-  // Next to the button, which is far from where the message starts out.
-  form.append(message)
-  void run(form.querySelector('button')!, () => sendPayment(receiver, amount))
+  send(BigInt(algosdk.algosToMicroalgos(find<HTMLInputElement>('#amount').valueAsNumber)))
 })
+find('#close-out').addEventListener('click', () => send('everything'))
 
 sent.querySelector('button')!.addEventListener('click', () => sent.close())
 

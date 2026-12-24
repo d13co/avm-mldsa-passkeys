@@ -100,7 +100,14 @@
           <p id="receiver-note">Filled in with the FNet dispenser's address. Change it to pay someone else.</p>
           <label for="amount">Amount in ALGO</label>
           <input id="amount" type="number" required min="0" step="0.000001" inputmode="decimal" />
-          <button type="submit">Send with passkey</button>
+          <fieldset class="actions">
+            <button type="submit">Send with passkey</button>
+            <button id="close-out" type="button" class="quiet" aria-describedby="close-out-note">Close out account</button>
+          </fieldset>
+          <p id="close-out-note">
+            Closing out sends the whole balance to the address above, whatever amount you entered. You can fund the
+            account again later.
+          </p>
         </form>
 
         <dialog id="sent" aria-labelledby="sent-title">
