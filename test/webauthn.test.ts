@@ -95,6 +95,11 @@ describe.each<{ set: MldsaSet; other: MldsaSet; cose: number }>([
     await expect(createPasskey(set, RP_ID, 'x')).rejects.toThrow(`This authenticator does not support ${NAME[set]} passkeys`)
   })
 
+  test('a browser without passkeys explains itself', async () => {
+    vi.stubGlobal('navigator', {})
+    await expect(createPasskey(set, RP_ID, 'x')).rejects.toThrow('This browser does not support passkeys')
+  })
+
   test('NotAllowedError means cancelled', async () => {
     stubCredentials({ create: failWith('NotAllowedError'), get: failWith('NotAllowedError') })
     const account = { set, rpId: RP_ID, publicKey: new Uint8Array(), credentialId: new Uint8Array() }

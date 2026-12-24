@@ -31,6 +31,7 @@ export function extractPublicKey(set: MldsaSet, authenticatorData: Uint8Array): 
 
 /** Creates a passkey for this site. Must run on a page whose hostname matches `rpId`. */
 export async function createPasskey(set: MldsaSet, rpId: string, userName: string): Promise<PasskeyAccount> {
+  if (!navigator.credentials) throw new Error('This browser does not support passkeys')
   const credential = await explainErrors(set, () =>
     navigator.credentials.create({
       publicKey: {

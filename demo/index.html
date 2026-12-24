@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ML-DSA passkeys on Algorand FNet</title>
+    <meta name="description" content="Create an Algorand test account controlled by a post-quantum passkey." />
+    <link rel="icon" href="/icon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+    <script type="module" src="./main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>An Algorand account held by a post&#8209;quantum passkey</h1>
+        <p>
+          Create a passkey that signs with ML-DSA and use it to approve payments on FNet, Algorand's experimental
+          network. This is a test and nobody has audited it. FNet can be reset at any time, and its ALGO has no value.
+        </p>
+      </header>
+
+      <figure>
+        <canvas id="key" height="32" width="41" role="img" aria-label="Size of the public key"></canvas>
+        <figcaption id="key-caption"></figcaption>
+      </figure>
+
+      <p id="message" role="status" hidden></p>
+
+      <section id="start">
+        <fieldset>
+          <legend>Key size</legend>
+          <label><input type="radio" name="set" value="MLDSA44" checked /> ML-DSA-44, a 1,312-byte key</label>
+          <label><input type="radio" name="set" value="MLDSA65" /> ML-DSA-65, stronger, a 1,952-byte key</label>
+        </fieldset>
+
+        <p>Most phones, laptops and security keys can't make ML-DSA passkeys yet.</p>
+        <details id="help">
+          <summary>What works</summary>
+          <ul>
+            <li>
+              <strong>Chrome's virtual authenticator.</strong> We tested this with Chrome 157. Open DevTools, choose
+              More tools, then WebAuthn. Enable the virtual authenticator environment and add an authenticator that uses
+              ctap2 and supports resident keys and user verification. Its passkeys disappear when you close DevTools.
+            </li>
+            <li>
+              <strong>1Password 8.12.44 or later.</strong> 1Password says it supports ML-DSA passkeys, except when
+              creating them on iOS or through macOS autofill. We haven't tested it here.
+            </li>
+          </ul>
+        </details>
+
+        <div class="actions">
+          <button id="create" type="button">Create passkey</button>
+          <label class="file">Load account file<input id="load" type="file" accept=".json,application/json" /></label>
+        </div>
+      </section>
+
+      <section id="account" hidden>
+        <h2>Your account</h2>
+        <p id="address"></p>
+        <p>
+          Balance: <span id="balance">loading</span>
+          <button id="refresh" type="button" class="quiet">Refresh</button>
+        </p>
+        <p>
+          <a href="https://fnet-dispenser.algorand.tech/" target="_blank" rel="noopener">Get FNet ALGO from the dispenser</a>
+          for this address.
+        </p>
+        <p>
+          Keep the account file that was downloaded. Your passkey can't rebuild this address by itself, so without the
+          file you lose the account when this browser's data is cleared.
+        </p>
+        <div class="actions">
+          <button id="save" type="button" class="quiet">Download account file</button>
+          <button id="forget" type="button" class="quiet">Remove from this browser</button>
+        </div>
+
+        <h2>Send a payment</h2>
+        <form id="send">
+          <label for="receiver">To</label>
+          <input
+            id="receiver"
+            required
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="Algorand address"
+            aria-describedby="receiver-note"
+            value="DISPENSED3JTSOTAA25ZRU4RHXNS2DRZXDOC5XLMQHLKKI4RISRW324GUE"
+          />
+          <p id="receiver-note">Filled in with the FNet dispenser's address. Change it to pay someone else.</p>
+          <label for="amount">Amount in ALGO</label>
+          <input id="amount" type="number" required min="0" step="0.000001" inputmode="decimal" />
+          <button type="submit">Send with passkey</button>
+        </form>
+      </section>
+    </main>
+  </body>
+</html>
