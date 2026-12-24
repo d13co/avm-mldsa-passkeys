@@ -100,6 +100,13 @@ describe.each<{ set: MldsaSet; other: MldsaSet; cose: number }>([
     await expect(createPasskey(set, RP_ID, 'x')).rejects.toThrow('This browser does not support passkeys')
   })
 
+  test('a null credential means cancelled, as 1Password reports it', async () => {
+    stubCredentials({ create: async () => null, get: async () => null })
+    const account = { set, rpId: RP_ID, publicKey: new Uint8Array(), credentialId: new Uint8Array() }
+    await expect(createPasskey(set, RP_ID, 'x')).rejects.toThrow('No passkey was created. The request was cancelled')
+    await expect(getAssertion(account, new Uint8Array(32))).rejects.toThrow('Passkey request was cancelled')
+  })
+
   test('NotAllowedError means cancelled, or perhaps unsupported when creating', async () => {
     stubCredentials({ create: failWith('NotAllowedError'), get: failWith('NotAllowedError') })
     const account = { set, rpId: RP_ID, publicKey: new Uint8Array(), credentialId: new Uint8Array() }

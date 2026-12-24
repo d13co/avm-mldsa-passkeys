@@ -76,8 +76,9 @@ async function explainErrors(
   refused: string,
   request: () => Promise<Credential | null>,
 ): Promise<PublicKeyCredential> {
+  let credential: Credential | null
   try {
-    return (await request()) as PublicKeyCredential
+    credential = await request()
   } catch (error) {
     const name = error instanceof DOMException ? error.name : ''
     if (name === 'NotSupportedError') {
@@ -88,4 +89,7 @@ async function explainErrors(
     }
     throw error
   }
+  // 1Password answers null when the user cancels, where browsers throw NotAllowedError.
+  if (!credential) throw new Error(refused)
+  return credential as PublicKeyCredential
 }
