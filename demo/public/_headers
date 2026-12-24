@@ -2,3 +2,7 @@
   Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://fnet-api.d13.co; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
+
+# no-transform keeps Cloudflare from adding its analytics script, which the policy above would block.
+/
+  Cache-Control: public, max-age=0, must-revalidate, no-transform
