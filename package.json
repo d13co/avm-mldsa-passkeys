@@ -1,0 +1,25 @@
+{
+  "name": "mldsa-passkeys",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "SEE LICENSE IN LICENSE",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@noble/hashes": "^2.5.1",
+    "algosdk": "3.9.0"
+  },
+  "devDependencies": {
+    "@noble/curves": "^2.5.2",
+    "@noble/post-quantum": "0.8.1",
+    "@types/node": "^26.6.12",
+    "puppeteer-core": "^26.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}
