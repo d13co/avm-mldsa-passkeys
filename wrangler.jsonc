@@ -1,0 +1,10 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mldsapasskeys",
+  "compatibility_date": "2026-12-24",
+  "assets": { "directory": "./dist" },
+  "routes": [{ "pattern": "mldsapasskeys.d13.co", "custom_domain": true }],
+  // Passkeys made on any other address would belong to the wrong site.
+  "workers_dev": false,
+  "preview_urls": false
+}
