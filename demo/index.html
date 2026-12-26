@@ -50,6 +50,12 @@
               that, not you. While it's off, saving the passkey fails with "1Password encountered a problem". 1Password
               also can't create these passkeys on iOS or through macOS autofill.
             </li>
+            <li>
+              <strong>A browser key, if neither of those works for you.</strong> It isn't a passkey. This page makes an
+              ML-DSA key and signs with it in the same format a passkey uses, so the account checks it in the same way.
+              The key is stored in this browser without protection, and nothing asks you before a payment is signed. Use
+              it only for testing.
+            </li>
           </ul>
         </details>
 
@@ -121,8 +127,10 @@
 
     <footer>
       <p>
-        Derived from Akita's Secp256r1Passkey, © 2025 Akita, and modified to verify ML-DSA. Provided without any warranty
-        under the <a href="/license.txt">Akita Business Source License</a>. This page also includes
+        Derived from <a href="https://akita.community" target="_blank" rel="noopener">Akita</a>'s
+        <a href="https://github.com/akita-protocol/akita-sc" target="_blank" rel="noopener">Secp256r1Passkey</a>,
+        © 2025 Akita, and modified to verify ML-DSA. Provided without any warranty under the
+        <a href="/license.txt">Akita Business Source License</a>. This page also includes
         <a href="/third-party-licenses.txt">third-party packages</a>.
       </p>
     </footer>
